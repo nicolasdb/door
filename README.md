@@ -1,125 +1,52 @@
 # Open Door
 
-Community door-access backend: members open the physical door of a shared
-space by saying "open" in their community's chat — Discord or Matrix — or
-via Citizen Wallet. Built for the Commons Hub Brussels, being generalized
-for other communities (next: OpenFab).
+Members of a community open the physical door of their shared space by
+saying **"open"** in the community chat. Trust already managed in the chat
+(a Discord role, a Matrix power level) decides who can open, and when.
 
-## How does it work?
+## Why
+
+A shared space needs a front door that members can open themselves, without
+handing out keys, without a separate accounts database to administer, and
+with a trace of who opened. Communities already manage trust in their chat
+platform — this project turns that existing trust into door access.
+
+## How
 
 ```
-chat adapters                core                        hardware
-┌───────────┐        ┌──────────────────┐        ┌──────────────────┐
-│  discord   │──────▶│ access engine    │        │ ESP32 controller │
-│  matrix    │──────▶│ (tiers/schedules)│        │ polls GET /check │
-└───────────┘        │ door state       │◀───────│ every 3s         │
-┌───────────┐        │ structured log   │        └──────────────────┘
-│ citizen    │──────▶│                  │
-│ wallet     │        └──────────────────┘
-└───────────┘
+ chat (Discord / Matrix)          this server              the door
+ ────────────────────────    ─────────────────────    ─────────────────
+ member says "open"     ──▶  checks their access  ──▶  ESP32 controller
+ admin sets roles /          tier & opening hours      fires the relay
+ power levels           ──▶  writes the log
 ```
 
-- **Core** (`server/core/`) is channel-agnostic: an access engine (who may
-  open, on which days, at which hours), a door state machine, and an
-  append-only structured log. Member ids are namespaced (`discord:123`,
-  `matrix:@alice:server`) so nothing assumes one chat platform.
-- **Adapters** (`server/adapters/`) plug a chat platform into the core.
-  Each one does two things: feed member→tier mappings into the access
-  engine, and listen for "open" requests. Each adapter starts only when
-  its env vars are set.
-- **Hardware**: the firmware lives in a separate repo,
-  [DoorLock-M5stampC3U](https://github.com/nicolasdb/DoorLock-M5stampC3U).
-  It polls `GET /check`; see Device pairing below.
+The server is the policy brain; the muscle is a small ESP32 controller
+(separate repo: [DoorLock-M5stampC3U](https://github.com/nicolasdb/DoorLock-M5stampC3U))
+that polls it and only obeys the backend it was paired with.
 
-## Access tiers
+## What
 
-`server/access_tiers.json` defines trust levels and their opening hours,
-plus how each chat platform maps members onto them:
+- Chat adapters for **Discord** (role-based) and **Matrix**
+  (power-level-based), plus **Citizen Wallet** — each optional.
+- Access tiers with opening hours ("members: 8h–20h, trusted: anytime").
+- An append-only access log, and web pages to see status and history.
 
-```json
-{
-  "name": "member",
-  "description": "Members can open the door between 8h and 20h",
-  "daysOfWeek": "anytime",
-  "timeRange": "8-20",
-  "sources": {
-    "discord": { "roleId": "..." },
-    "matrix": { "minPowerLevel": 10 }
-  }
-}
-```
+## Documentation
 
-- **Discord**: holding the role with `roleId` puts you in the tier.
-- **Matrix**: your power level in the room decides your tier
-  (`minPowerLevel`, optional `maxPowerLevel`). Room admins grant door
-  access with tools they already have: invite someone and set their power
-  level. Promoting a member IS extending their door access.
+Organized following the [Divio documentation system](https://docs.divio.com/documentation-system/):
 
-`daysOfWeek` is `"anytime"` or a list like `["Tuesday"]`; `timeRange` is
-`"anytime"` or `"8-20"` (start hour inclusive, end hour exclusive).
-Memberships reload hourly.
+| I want to... | Go to |
+|---|---|
+| set up the Discord bot | [docs/how-to/setup-discord-bot.md](docs/how-to/setup-discord-bot.md) |
+| set up the Matrix bot | [docs/how-to/setup-matrix-bot.md](docs/how-to/setup-matrix-bot.md) |
+| pair a door controller | [docs/how-to/pair-a-device.md](docs/how-to/pair-a-device.md) |
+| look up env vars, tiers schema, endpoints, log format | [docs/reference/configuration.md](docs/reference/configuration.md) |
+| understand the design and its reasons | [docs/explanation/architecture.md](docs/explanation/architecture.md) |
 
-Every request lands in an append-only log (`door_access.log` granted,
-`door_errors.log` denied with the reason) — see `/log`. Point `LOG_DIR` at
-a persistent volume in production.
-
-## Device pairing
-
-`/check` supports two modes:
-
-- **Paired** (`?device_id=...&nonce=...`): the response is
-  `{"status": "open"|"closed", "sig": "<hmac>"}`, HMAC-SHA256-signed with a
-  secret shared only with that specific device (`DEVICE_SECRETS_JSON`).
-  Only the backend a device was paired with can command it — see the
-  firmware repo's README for why a bare `HTTP 200` isn't trustworthy.
-- **Legacy** (no query params): plain `"open"`/`"closed"` text, kept for
-  backward compatibility with unpaired devices.
-
-## Pages
-
-- `/` — today's visitors + recent openings
-- `/log` (+ `/log.json`) — granted accesses and denied attempts with reasons
-- `/status` (+ `/status.json`) — hardware polling status, door state, and
-  the git revision the server is running
-
-## Installation
-
-### Set up the door controller
-
-See [DoorLock-M5stampC3U](https://github.com/nicolasdb/DoorLock-M5stampC3U)
-for flashing and pairing the ESP32 firmware.
-
-### Run the server
-
-Copy `.env.example` to `.env` and configure the adapters you use:
-
-- **Discord**: `DISCORD_BOT_TOKEN` (developer portal; scopes
-  `applications.commands` + `bot`, permissions `Send messages`; the
-  privileged *Server Members* intent must be enabled to read role
-  memberships), `DISCORD_CHANNEL_ID`, `DISCORD_GUILD_ID`.
-- **Matrix**: `MATRIX_HOMESERVER_URL`, `MATRIX_ACCESS_TOKEN` (a dedicated
-  bot account), `MATRIX_ROOM_ID`. Invite the bot to the room.
-- **Devices**: `DEVICE_SECRETS_JSON` mapping each controller's `device_id`
-  to its shared secret (see `server/devices.example.json`).
-
-Edit `server/access_tiers.json` for your community's roles/levels and
-hours. Then:
-
-```bash
-npm install
-npm start     # requires Node >= 18
-npm test      # access engine tests (node --test, no extra deps)
-```
-
-To open from chat: say `open` (or `/open` on Discord) in the configured
-channel/room.
-
-## TODO
-
-- [ ] Publish an "is the space open" state (derivable from the access log
-      + a future presence sensor) to the website / main channel
-- [ ] CI to run tests on push
-- [ ] Matrix avatars (needs mxc:// media proxying)
+Quick start: `cp .env.example .env`, fill in one adapter, edit
+`server/access_tiers.json`, then `npm install && npm start`
+(Node ≥ 18; `npm test` runs the access-engine tests).
 
 ## Contributors
 
