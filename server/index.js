@@ -1,4 +1,5 @@
 require("dotenv").config();
+const crypto = require("crypto");
 const {
   Client,
   GatewayIntentBits,
@@ -14,6 +15,19 @@ const {
 const express = require("express");
 const path = require("path");
 const community = require("./cw/community.json");
+
+// Registered door-controller devices: device_id -> shared secret.
+// Loaded from DEVICE_SECRETS_JSON, e.g. {"front-door-01":"<secret>"}.
+// See devices.example.json and the pairing docs in DoorLock-M5stampC3U for
+// how a device gets registered here.
+const DEVICES = JSON.parse(process.env.DEVICE_SECRETS_JSON || "{}");
+
+function signDoorStatus(secret, nonce, status) {
+  return crypto
+    .createHmac("sha256", secret)
+    .update(`${nonce}:${status}`)
+    .digest("hex");
+}
 
 const DEFAULT_AVATAR =
   "https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp";
@@ -237,21 +251,37 @@ app.get("/open", async (req, res) => {
 
 // Route to check if the door is open
 app.get("/check", (req, res) => {
-  // console.log(JSON.stringify(req.connection, null, 2));
-  // console.log(req);
   const ip = req.headers["x-forwarded-for"] || req.connection.remoteAddress;
+  const { device_id, nonce } = req.query;
+  const status = isDoorOpen ? "open" : "closed";
+  const httpStatus = isDoorOpen ? 200 : 403;
+
   status_log[ip] = status_log[ip] || [];
   status_log[ip].push({
     timestamp: new Date().toISOString(),
     ip,
     userAgent: req.headers["user-agent"],
+    deviceId: device_id || null,
     isDoorOpen,
   });
-  if (isDoorOpen) {
-    res.status(200).send("open");
-  } else {
-    res.status(403).send("closed"); // Forbidden if door is closed
+
+  // Paired device: reply with an HMAC over the nonce it sent us, so the
+  // firmware can verify this response actually came from its paired
+  // backend rather than trusting a bare HTTP 200 (see DoorLock-M5stampC3U's
+  // url_client.py for why that used to be spoofable).
+  if (device_id && nonce) {
+    const secret = DEVICES[device_id];
+    if (!secret) {
+      console.warn(`[check] Unknown device_id: ${device_id}`);
+      return res.status(401).json({ error: "unknown device" });
+    }
+    const sig = signDoorStatus(secret, nonce, status);
+    return res.status(httpStatus).json({ status, sig });
   }
+
+  // Legacy/unpaired clients: plain text response, kept for backward
+  // compatibility until every device is paired.
+  res.status(httpStatus).send(status);
 });
 
 app.get("/log", (req, res) => {
