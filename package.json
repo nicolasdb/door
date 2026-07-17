@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "main": "server/index.js",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node --test server/test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "dependencies": {
     "@citizenwallet/sdk": "^2.0.44",
