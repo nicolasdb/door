@@ -41,12 +41,14 @@ Organized following the [Divio documentation system](https://docs.divio.com/docu
 | set up the Discord bot | [docs/how-to/setup-discord-bot.md](docs/how-to/setup-discord-bot.md) |
 | set up the Matrix bot | [docs/how-to/setup-matrix-bot.md](docs/how-to/setup-matrix-bot.md) |
 | pair a door controller | [docs/how-to/pair-a-device.md](docs/how-to/pair-a-device.md) |
+| deploy with Docker + nginx | [docs/how-to/deploy-with-docker.md](docs/how-to/deploy-with-docker.md) |
 | look up env vars, tiers schema, endpoints, log format | [docs/reference/configuration.md](docs/reference/configuration.md) |
 | understand the design and its reasons | [docs/explanation/architecture.md](docs/explanation/architecture.md) |
 
-Quick start: `cp .env.example .env`, fill in one adapter, edit
+Quick start (local dev): `cp .env.example .env`, fill in one adapter, edit
 `server/access_tiers.json`, then `npm install && npm start`
-(Node ≥ 18; `npm test` runs the access-engine tests).
+(Node ≥ 18; `npm test` runs the access-engine tests). For a real
+deployment, use Docker — see the how-to above.
 
 ## Contributors
 

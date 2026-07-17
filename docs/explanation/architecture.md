@@ -86,3 +86,39 @@ concepts, re-read from reviewed current sources. Features that are
 Commons-Hub-specific (Luma event emails, fun facts, date-range windows,
 event-organizer signatures) were deliberately left out; some may return
 later as optional modules.
+
+## Why Docker + nginx instead of running the process bare
+
+Running `npm start` directly on a VPS means the process's lifetime,
+restart-on-crash behavior, dependency versions, and access to secrets are
+all whatever the shell session that started it happened to have — nothing
+written down, nothing reproducible on a second machine, and no isolation
+between this app and anything else on the box. That's a bad foundation for
+something controlling a physical lock.
+
+Splitting responsibilities:
+
+- **Docker** owns the application: a pinned Node version, dependencies
+  installed once at build time (not "whatever `npm install` resolves to on
+  deploy day"), a restart policy so a crash doesn't mean a dead door until
+  someone notices, and a non-root user inside the container. Secrets are
+  injected via `.env` at run time and never baked into the image, so the
+  image itself is safe to keep around, share, or rebuild.
+- **nginx**, on the host rather than in a container, terminates TLS and is
+  the only thing actually exposed to the internet — the app container binds
+  to `127.0.0.1` only. This also means nginx can serve other sites on the
+  same VPS without conflict, and rate-limit `/open` without the app needing
+  to know anything about that concern.
+- **A named volume** (`door-data`) is the one piece of state that must
+  outlive a redeploy: the access/error logs. Everything else in the
+  container is disposable and gets rebuilt from source on every deploy.
+
+The git-revision-on-`/status` feature (added earlier, see "Why logs are
+append-only files" above) needed one adjustment for this: a container image
+doesn't carry a `.git` directory, so the running process can't `git log`
+itself. The Docker build passes the commit hash/message/date in as build
+args instead (`GIT_COMMIT*`), read from whatever's in your shell
+environment when you run `docker compose up --build` — see the exact
+command in `docs/how-to/deploy-with-docker.md` Gate 1. Forget to export
+them and `/status` just shows `unknown`; nothing breaks, you lose the "what
+version is actually running" visibility until the next build.

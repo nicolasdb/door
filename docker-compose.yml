@@ -1,0 +1,34 @@
+# Runs the door backend as a container, bound to localhost only - nginx
+# (outside this compose file, on the host) terminates TLS and reverse-proxies
+# to it. See nginx/door.conf.example and docs/how-to/deploy-with-docker.md.
+#
+#   docker compose up -d --build
+#   docker compose logs -f
+#   docker compose down            # keeps the door-data volume (logs)
+
+services:
+  door:
+    build:
+      context: .
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+        GIT_COMMIT_MESSAGE: ${GIT_COMMIT_MESSAGE:-}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+    image: door-backend:latest
+    container_name: door-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # Bind to localhost only - nginx on the host is the public entrypoint.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - door-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  door-data:

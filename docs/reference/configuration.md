@@ -12,10 +12,11 @@
 | `MATRIX_ROOM_ID` | with Matrix | Internal room id, e.g. `!abc123:server` |
 | `DEVICE_SECRETS_JSON` | for paired devices | JSON object `{"<device_id>": "<secret>", ...}` |
 | `DOOR_OPEN_DURATION_MS` | no (default `3000`) | How long the relay stays open |
-| `LOG_DIR` | no (default: server dir) | Directory for the append-only log files |
+| `LOG_DIR` | no | Directory for the append-only log files. Default is the server directory for a bare `npm start`; the Docker image sets this to `/data` itself (see `Dockerfile`) - don't override it in `.env` for a Docker deployment, see the comment in `.env.example` |
 | `TZ` | no (default `Europe/Brussels`) | Timezone for opening-hours checks and log display |
 | `PORT` | no (default `3000`) | HTTP port |
 | `SECRET` | no | Legacy shared secret (Citizen Wallet flow) |
+| `GIT_COMMIT`, `GIT_COMMIT_MESSAGE`, `GIT_COMMIT_DATE` | no | Shown on `/status`. Set automatically by the Docker build (no `.git` dir ships in the image); a bare `npm start` reads them from `git` directly instead and ignores these |
 
 An adapter with missing variables logs a notice and stays disabled; the
 server always starts.

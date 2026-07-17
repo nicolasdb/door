@@ -1,0 +1,70 @@
+# nginx reverse proxy for the door backend container.
+#
+# Copy to /etc/nginx/sites-available/door.conf on the VPS, replace
+# door.example.org, symlink into sites-enabled, then follow
+# docs/how-to/deploy-with-docker.md for the certbot step (which rewrites
+# the TLS block below - don't hand-edit those lines).
+#
+# Rate limit zone: goes in the http{} block of /etc/nginx/nginx.conf, not
+# here (nginx errors if defined twice) -
+#   limit_req_zone $binary_remote_addr zone=door_open:10m rate=10r/m;
+
+upstream door_backend {
+    server 127.0.0.1:3000;
+    keepalive 8;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name door.example.org;
+
+    # certbot --nginx will add its own ACME challenge location and the
+    # HTTPS server block below; this becomes a plain HTTP->HTTPS redirect
+    # after that.
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name door.example.org;
+
+    # Filled in by certbot --nginx; placeholders so this file is valid
+    # nginx config before that runs.
+    ssl_certificate     /etc/letsencrypt/live/door.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/door.example.org/privkey.pem;
+
+    access_log /var/log/nginx/door.access.log;
+    error_log  /var/log/nginx/door.error.log;
+
+    location / {
+        proxy_pass http://door_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # /check is polled every ~3s by hardware with a short timeout on
+        # its side; fail fast rather than hanging a slow request.
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+    }
+
+    # Only apply the rate limit to /open (human/bot-triggered), not to
+    # /check (hardware polling) or /status,/log (dashboards).
+    location = /open {
+        limit_req zone=door_open burst=5 nodelay;
+        proxy_pass http://door_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

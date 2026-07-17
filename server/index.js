@@ -20,8 +20,23 @@ const tiers = require("./access_tiers.json");
 // See devices.example.json and DoorLock-M5stampC3U for the pairing scheme.
 const devices = JSON.parse(process.env.DEVICE_SECRETS_JSON || "{}");
 
-/** Git revision shown on /status; computed once, fails gracefully. */
+/**
+ * Git revision shown on /status; computed once, fails gracefully.
+ *
+ * A container image doesn't carry a .git directory, so `git log` has
+ * nothing to read there. The Docker build stamps GIT_COMMIT/GIT_COMMIT_MESSAGE/
+ * GIT_COMMIT_DATE as build args (see Dockerfile) instead; those take
+ * precedence when present. Local `npm start` still falls back to reading
+ * git directly.
+ */
 function getGitInfo() {
+  if (process.env.GIT_COMMIT) {
+    return {
+      hash: process.env.GIT_COMMIT,
+      message: process.env.GIT_COMMIT_MESSAGE || "",
+      date: process.env.GIT_COMMIT_DATE || "",
+    };
+  }
   const run = (cmd) => execSync(cmd, { cwd: __dirname }).toString().trim();
   try {
     return {
