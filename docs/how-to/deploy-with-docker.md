@@ -12,6 +12,14 @@ it, ports 80/443 reachable, nginx installed on the host (not containerized
 — it needs to terminate TLS and also be free to serve other sites on the
 same VPS).
 
+> **Testing locally on a podman host (e.g. Fedora):** substitute `podman`
+> for `docker` and `podman compose` for `docker compose` throughout (the
+> `docker-compose` v2 binary works fine as podman's external compose
+> provider). Podman's API socket isn't started by default — if compose
+> fails with `Cannot connect to the Docker daemon at .../podman.sock`, run
+> `systemctl --user start podman.socket` first. None of this applies on
+> the VPS, which is Debian + real Docker.
+
 ## Gate 0 — build locally first
 
 Don't debug a bad build on the VPS. From a clone of this repo:
@@ -24,7 +32,12 @@ docker build \
   -t door-backend:test .
 ```
 
-**Expect**: build finishes, ends with `naming to docker.io/library/door-backend:test`.
+**Expect**: build finishes, ends with `naming to docker.io/library/door-backend:test`
+(podman: `Successfully tagged localhost/door-backend:test` — equivalent).
+Note: a plain `podman build` produces an OCI-format image, which makes
+podman print `HEALTHCHECK is not supported for OCI image format and will
+be ignored` — harmless here since this gate doesn't check health; the
+Gate 1 compose build uses docker format and healthcheck works there.
 
 ```bash
 docker run --rm -p 3311:3000 -e PORT=3000 door-backend:test &
@@ -84,6 +97,13 @@ persistence).
 
 ## Gate 2 — log persistence survives recreation
 
+> The `/check` curl below only fills the in-memory `statusLog` (what
+> `/log` reads) — it does NOT write to `/data`. `door_access.log` /
+> `door_errors.log` only appear after a real granted-open event (chat
+> command or Gate 6), so an empty `/data` after this gate is expected,
+> not a failure — you're just confirming the volume itself survives
+> `down`/`up`.
+
 ```bash
 curl -s "http://localhost:3000/check?device_id=test&nonce=abc" # generates a status_log entry
 docker compose down          # NOT `down -v` - that would delete the volume
@@ -96,17 +116,82 @@ has happened) still present in `/data` after the recreate. `docker compose
 down -v` is the only thing that would wipe them — never run that in
 production without meaning to.
 
+## Getting the code onto the VPS
+
+Nothing above this point runs on the VPS — Gates 0-2 are local validation.
+If you don't already have a deploy step, add to your Makefile:
+
+```makefile
+VPS_HOST := your-ssh-alias
+VPS_DIR  := ~/door
+
+vps-sync:
+	rsync -avz --delete --exclude='.git/' --exclude='docs/' \
+		--exclude='node_modules/' ./ $(VPS_HOST):$(VPS_DIR)/
+
+vps-deploy: vps-sync
+	ssh $(VPS_HOST) '\
+		GIT_COMMIT="$(shell git rev-parse --short HEAD)" \
+		GIT_COMMIT_MESSAGE="$(shell git log -1 --pretty=%s)" \
+		GIT_COMMIT_DATE="$(shell git log -1 --pretty=%cI)" \
+		sh -c "cd $(VPS_DIR) && docker compose up -d --build"'
+```
+
+`.env` is not excluded here deliberately - the VPS's `.env` is the live
+one, edit it directly over ssh (`pair-a-device.md` step 2) rather than
+keeping a synced copy locally with real secrets in it.
+
+> **Don't run two builds at once against the same VPS.** A small VPS
+> (e.g. 2 vCPU / 2GB) has little headroom; two concurrent `docker compose
+> up --build` runs (your terminal plus a background one) will thrash on
+> memory, and the `chown -R door:door /app /data` step in the Dockerfile
+> (walking the whole `node_modules` tree) goes from ~3s to 200s+ under
+> that contention. If a build looks stuck, `ps aux | grep buildx` on the
+> VPS before assuming something's actually broken.
+
 ## Gate 3 — pair against a real device (see also pair-a-device.md)
 
-Point one real controller's `DOOR_SERVER_URL` at this host (over plain
-HTTP + port for now, e.g. `http://VPS_IP:3000`, before nginx/TLS is in the
-loop) with its `DEVICE_ID`/`DEVICE_SECRET` matching an entry you added to
-`DEVICE_SECRETS_JSON`.
+`docker-compose.yml` binds the backend to `127.0.0.1:3000` by design (nginx
+is meant to front it in Gate 4) - a real device on the network can't reach
+`VPS_IP:3000` until you temporarily widen that. In `docker-compose.yml`,
+change `"127.0.0.1:3000:3000"` to `"3000:3000"`, `docker compose up -d`,
+then revert it back once Gate 4's nginx is live (don't leave the raw
+backend exposed to the internet long-term).
 
-**Expect**: `/status` lists the device online within a few seconds; the
-device's serial console logs `Verified open signal` when you trigger an
-open from chat, never the `WARNING: got HTTP 200 without a valid
-signature` line.
+Generate the device's secret first (`pair-a-device.md` step 1) and add it
+to `DEVICE_SECRETS_JSON` in the VPS's `.env`, restart the stack, then point
+one real controller's `DOOR_SERVER_URL` at `http://VPS_IP:3000` with its
+matching `DEVICE_ID`/`DEVICE_SECRET`.
+
+**Expect**: `/status` lists the device online within a few seconds.
+
+The second half of this gate - triggering an open and watching the device
+log `Verified open signal` - needs something to call `requestOpen()`/
+`openDirectly()`. Two ways to get that:
+
+- **Configure a chat adapter now** (see Gate 6) - Discord and Matrix are
+  both outbound-only (Discord's gateway websocket, Matrix's long-poll
+  `/sync`), so neither needs nginx/TLS or a public inbound URL. There's no
+  ordering dependency: you can do Gate 6 before Gate 4 if you'd rather have
+  a real trigger than a throwaway one.
+- **A throwaway debug route**, if you want to test the signature/relay
+  path before wiring up chat. This bypasses the tier engine entirely and
+  is **unauthenticated** - anyone who can reach port 3000 can open the
+  door while it exists. Only acceptable because Gate 3's temporary port
+  widening already accepts that exposure; add it, hit it once, then
+  **delete it and redeploy before Gate 4** (don't let it survive alongside
+  a public nginx endpoint):
+
+  ```js
+  // TEMPORARY - unauthenticated, remove before Gate 4 / redeploy
+  app.get("/debug/open", (req, res) => {
+    dependencies.service.openDirectly("debug:manual", "debug-test", {});
+    res.json({ opened: true });
+  });
+  ```
+
+**Expect**: device's serial console logs `Verified open signal`, never the
+`WARNING: got HTTP 200 without a valid signature` line.
 
 ## Gate 4 — nginx + TLS
 

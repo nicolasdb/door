@@ -16,13 +16,26 @@ FROM node:20-alpine
 # curl is used by the HEALTHCHECK below.
 RUN apk add --no-cache curl
 
+# Create the non-root user before populating /app, and chown the (still
+# empty) dirs up front. A post-hoc `chown -R` over a populated
+# node_modules tree is a full recursive walk of thousands of small files -
+# on slow/rotational disk that can take minutes; assigning ownership at
+# copy time (via --chown below) avoids that walk entirely.
+RUN addgroup -S door && adduser -S door -G door
+
 WORKDIR /app
 
+# door_access.log / door_errors.log live here; mount a volume at this path
+# (see docker-compose.yml) or they're lost when the container is recreated.
+ENV LOG_DIR=/data
+RUN mkdir -p /data && chown door:door /app /data
+
 # Install dependencies first so this layer is cached across source changes.
-COPY package.json package-lock.json ./
+COPY --chown=door:door package.json package-lock.json ./
+USER door
 RUN npm ci --omit=dev
 
-COPY server ./server
+COPY --chown=door:door server ./server
 
 ARG GIT_COMMIT=unknown
 ARG GIT_COMMIT_MESSAGE=""
@@ -30,16 +43,6 @@ ARG GIT_COMMIT_DATE=""
 ENV GIT_COMMIT=$GIT_COMMIT
 ENV GIT_COMMIT_MESSAGE=$GIT_COMMIT_MESSAGE
 ENV GIT_COMMIT_DATE=$GIT_COMMIT_DATE
-
-# door_access.log / door_errors.log live here; mount a volume at this path
-# (see docker-compose.yml) or they're lost when the container is recreated.
-ENV LOG_DIR=/data
-RUN mkdir -p /data
-
-# Run as a non-root user.
-RUN addgroup -S door && adduser -S door -G door \
-  && chown -R door:door /app /data
-USER door
 
 ENV PORT=3000
 EXPOSE 3000
