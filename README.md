@@ -28,7 +28,7 @@ that polls it and only obeys the backend it was paired with.
 ## What
 
 - Chat adapters for **Discord** (role-based) and **Matrix**
-  (power-level-based), plus **Citizen Wallet** — each optional.
+  (power-level-based) — each optional.
 - Access tiers with opening hours ("members: 8h–20h, trusted: anytime").
 - An append-only access log, and web pages to see status and history.
 

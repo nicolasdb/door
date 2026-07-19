@@ -144,10 +144,12 @@ keeping a synced copy locally with real secrets in it.
 > **Don't run two builds at once against the same VPS.** A small VPS
 > (e.g. 2 vCPU / 2GB) has little headroom; two concurrent `docker compose
 > up --build` runs (your terminal plus a background one) will thrash on
-> memory, and the `chown -R door:door /app /data` step in the Dockerfile
-> (walking the whole `node_modules` tree) goes from ~3s to 200s+ under
-> that contention. If a build looks stuck, `ps aux | grep buildx` on the
-> VPS before assuming something's actually broken.
+> memory and I/O, and any disk-heavy build step slows by an order of
+> magnitude under that contention — especially on rotational disks (this
+> is also why the Dockerfile sets file ownership at `COPY --chown` time
+> instead of a recursive `chown -R` over node_modules; see the comment
+> there). If a build looks stuck, `ps aux | grep buildx` on the VPS
+> before assuming something's actually broken.
 
 ## Gate 3 — pair against a real device (see also pair-a-device.md)
 
@@ -166,8 +168,8 @@ matching `DEVICE_ID`/`DEVICE_SECRET`.
 **Expect**: `/status` lists the device online within a few seconds.
 
 The second half of this gate - triggering an open and watching the device
-log `Verified open signal` - needs something to call `requestOpen()`/
-`openDirectly()`. Two ways to get that:
+log `Verified open signal` - needs something to make the door state
+machine fire. Two ways to get that:
 
 - **Configure a chat adapter now** (see Gate 6) - Discord and Matrix are
   both outbound-only (Discord's gateway websocket, Matrix's long-poll
@@ -185,7 +187,7 @@ log `Verified open signal` - needs something to call `requestOpen()`/
   ```js
   // TEMPORARY - unauthenticated, remove before Gate 4 / redeploy
   app.get("/debug/open", (req, res) => {
-    dependencies.service.openDirectly("debug:manual", "debug-test", {});
+    dependencies.service.door.open("debug:manual", "debug-test");
     res.json({ opened: true });
   });
   ```
@@ -195,6 +197,19 @@ log `Verified open signal` - needs something to call `requestOpen()`/
 
 ## Gate 4 — nginx + TLS
 
+DNS first: an `A` record for your (sub)domain pointing at the VPS IP. A
+subdomain (e.g. `doorgate.example.org`) is fine and leaves your apex
+domain untouched. On Cloudflare, set it to **DNS only** (grey cloud), not
+proxied — the device's embedded TLS stack and certbot's challenge are both
+simplest against the origin directly. Verify with `dig +short YOUR_DOMAIN`
+before continuing.
+
+Install what's missing on the host (Debian):
+
+```bash
+sudo apt-get install -y nginx certbot python3-certbot-nginx
+```
+
 Copy the example config and fill in your domain:
 
 ```bash
@@ -202,30 +217,26 @@ sudo cp nginx/door.conf.example /etc/nginx/sites-available/door.conf
 sudo sed -i 's/door.example.org/YOUR_DOMAIN/' /etc/nginx/sites-available/door.conf
 ```
 
-Add the rate-limit zone to nginx's main config (once per server, not per
-site):
+The site config references certificate files that don't exist yet, so
+nginx can't start with it enabled. Order matters: start nginx *without*
+the site, get the cert, then enable the site.
 
 ```bash
-echo 'limit_req_zone $binary_remote_addr zone=door_open:10m rate=10r/m;' \
-  | sudo tee /etc/nginx/conf.d/door-ratelimit.conf
+sudo systemctl enable --now nginx
+sudo certbot certonly --nginx -d YOUR_DOMAIN
 ```
+
+**Expect**: `Successfully received certificate`, saved under
+`/etc/letsencrypt/live/YOUR_DOMAIN/`, with a renewal timer scheduled
+automatically.
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/door.conf /etc/nginx/sites-enabled/
-sudo nginx -t
-```
-
-**Expect**: `syntax is ok` / `test is successful`. If it fails on the
-`ssl_certificate` lines, that's expected before certbot has run — continue
-to the next command, don't hand-fix the paths.
-
-```bash
-sudo certbot --nginx -d YOUR_DOMAIN
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-**Expect**: certbot rewrites the TLS block automatically and reloads
-nginx. Then, from **outside** the VPS:
+**Expect**: `syntax is ok` / `test is successful` — the certificate paths
+in the config now resolve. Then, from **outside** the VPS:
 
 ```bash
 curl -s https://YOUR_DOMAIN/status.json
