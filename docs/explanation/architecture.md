@@ -45,6 +45,30 @@ access.
 Member identities are namespaced (`discord:123`, `matrix:@a:b`) so logs and
 policies never silently assume one platform.
 
+## Why branding comes from a SpaceAPI endpoint
+
+The web pages (homepage, `/log`) need a community name and logo. The first
+approach — image files committed to the repo — meant every deployment
+either carried another community's branding or forked to swap assets,
+the same per-community-fork problem the adapter split solved for code.
+
+Instead, the server reads the community's [SpaceAPI](https://spaceapi.io)
+endpoint (`SPACE_INFO_URL`, e.g. `https://openfab.be/openfab.json`) and
+uses its `space`, `logo` and `url` fields. Most hackerspaces/fablabs
+already publish this file for directories and dashboards — like chat
+roles for trust, it reuses something the community already maintains
+rather than duplicating it. The repo ships no branding at all; unset, the
+pages stay neutral. Fetched at startup, refreshed every 6 hours, and a
+failed fetch just keeps the previous values — branding is cosmetic and
+must never block or crash a server that controls a door.
+
+A likely future extension flows the other way: the backend knows when the
+door opens, which is the most truthful source for SpaceAPI's `state.open`
+("is the space open right now") field. Writing that back is deliberately
+out of scope for now — the current profile is a static file, so updating
+it means either a commit-based flow or moving state behind a small
+dynamic endpoint.
+
 ## Why the hardware pairing exists
 
 The controller polls `GET /check` and originally opened the relay on any
