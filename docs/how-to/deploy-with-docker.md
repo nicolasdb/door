@@ -255,6 +255,17 @@ what you tested in Gate 3, now through nginx), re-upload
 **Expect**: same as Gate 3, now over HTTPS. This is the state you're
 actually running in production.
 
+> **If an open is logged but the device never fires:** the backend holds
+> "open" for `DOOR_OPEN_DURATION_MS` (default 3s) and the device only
+> *polls* — and TLS handshakes slow an ESP32's real poll cadence well
+> below its configured interval (a nominal 3s loop measured ~4.3s over
+> HTTPS). If the poll gap exceeds the open window, the device can miss
+> the whole thing. Fix it device-side: lower `check_interval` in the
+> firmware's `url_client.py` (1s gives ~2.2s real cadence, safely inside
+> a 3s window). Don't paper over it by raising `DOOR_OPEN_DURATION_MS` -
+> the device retriggers its relay on every "open" poll it sees, so a
+> long window holds the relay for most of that window.
+
 ## Gate 6 — end-to-end from chat
 
 Say `open` in the configured Discord channel or Matrix room as a member
