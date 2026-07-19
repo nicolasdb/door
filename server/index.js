@@ -9,11 +9,10 @@ const path = require("path");
 const { execSync } = require("child_process");
 
 const { createDoorService } = require("./core");
+const { createSpaceInfo } = require("./core/spaceinfo");
 const { createApp } = require("./app");
 const { startDiscordAdapter } = require("./adapters/discord");
 const { startMatrixAdapter } = require("./adapters/matrix");
-const cw = require("./cw/cw");
-const community = require("./cw/community.json");
 const tiers = require("./access_tiers.json");
 
 // Registered door-controller devices: device_id -> shared secret.
@@ -82,11 +81,13 @@ setInterval(
   1000 * 60 * 60,
 );
 
+// Community branding for the HTML pages, from a SpaceAPI endpoint.
+const spaceInfo = createSpaceInfo();
+
 const app = createApp({
   service,
   devices,
-  community,
-  cw,
+  spaceInfo,
   adapters,
   gitInfo,
   statusLog,

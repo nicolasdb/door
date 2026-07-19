@@ -13,9 +13,10 @@
 | `DEVICE_SECRETS_JSON` | for paired devices | JSON object `{"<device_id>": "<secret>", ...}` |
 | `DOOR_OPEN_DURATION_MS` | no (default `3000`) | How long the relay stays open |
 | `LOG_DIR` | no | Directory for the append-only log files. Default is the server directory for a bare `npm start`; the Docker image sets this to `/data` itself (see `Dockerfile`) - don't override it in `.env` for a Docker deployment, see the comment in `.env.example` |
-| `TZ` | no (default `Europe/Brussels`) | Timezone for opening-hours checks and log display |
+| `TZ` | no (default `UTC`) | Timezone for opening-hours checks and log display; requires `tzdata` in the image (present since 2026-07-19) |
 | `PORT` | no (default `3000`) | HTTP port |
-| `SECRET` | no | Legacy shared secret (Citizen Wallet flow) |
+| `SPACE_INFO_URL` | no | SpaceAPI (v15) endpoint of your community, e.g. `https://openfab.be/openfab.json`; its `space`/`logo`/`url` fields brand the homepage and `/log`. Refreshed every 6h. Unset = neutral branding, no fetch |
+| `LOG_ACCESS_TOKEN` | no, but strongly recommended once public | Required as `?token=` or `Authorization: Bearer` to view `/log`, `/log.json` (real member names). Unset = unauthenticated, logs a startup warning |
 | `GIT_COMMIT`, `GIT_COMMIT_MESSAGE`, `GIT_COMMIT_DATE` | no | Shown on `/status`. Set automatically by the Docker build (no `.git` dir ships in the image); a bare `npm start` reads them from `git` directly instead and ignores these |
 
 An adapter with missing variables logs a notice and stays disabled; the
@@ -43,7 +44,6 @@ current moment. Memberships reload hourly.
 | Endpoint | Purpose |
 |---|---|
 | `GET /` | Homepage: today's visitors, recent openings |
-| `GET /open` | Citizen Wallet flow (wallet signature + token balance) |
 | `GET /check` | Polled by hardware. Plain `open`/`closed` (legacy) or, with `?device_id=&nonce=`, signed JSON `{status, sig}` |
 | `GET /status`, `/status.json` | Hardware polling status, door state, running git revision |
 | `GET /log`, `/log.json` | Structured access log (granted + denied with reasons) |
@@ -68,5 +68,4 @@ JSON lines, one entry per event, in `LOG_DIR`:
 ```
 
 `memberId` is namespaced by channel: `discord:<userId>`,
-`matrix:@user:server`, `citizenwallet:<address>`. `method` is the channel
-the request came through.
+`matrix:@user:server`. `method` is the channel the request came through.

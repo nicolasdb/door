@@ -24,26 +24,53 @@ member types `open` (or `/open`) in a dedicated channel.
 
 1. Create a channel, e.g. `#door`. Make sure the bot's role can read and
    write in it.
-2. Create (or reuse) the member roles that should grant access, e.g.
-   `member`, `trusted`.
+2. Create (or reuse) the member roles that should grant access — these can
+   be any names your community already uses (`Contributor`, `Resident`,
+   whatever); nothing here needs to match `member`/`trusted`.
 3. Collect the ids (enable *Developer Mode* in Discord settings, then
    right-click → *Copy ID*):
    - server → `DISCORD_GUILD_ID`
    - channel → `DISCORD_CHANNEL_ID`
-   - each role → the `roleId` values for `server/access_tiers.json`
+   - each role → its numeric id, used in step 4 below
 
 ## 4. Configure and start
 
-In `.env`:
+In `server/access_tiers.json` is per-deployment config, edited directly (not
+via env vars) — it's a structured list, one entry per tier, checked into
+your own fork/deploy but not upstream git. Its `name` field is just an
+internal label used in logs/`/log` and can be anything; what has to match
+Discord is `sources.discord.roleId`. Put each Discord role's numeric id
+from step 3 into the matching tier's `roleId`, e.g.:
 
-```
-DISCORD_BOT_TOKEN=...
-DISCORD_GUILD_ID=...
-DISCORD_CHANNEL_ID=...
+```json
+[
+  {
+    "name": "resident",
+    "description": "Residents can open the door anytime",
+    "daysOfWeek": "anytime",
+    "timeRange": "anytime",
+    "sources": { "discord": { "roleId": "123456789012345678" } }
+  }
+]
 ```
 
-In `server/access_tiers.json`, put each role id in the matching tier's
-`sources.discord.roleId`. Restart the server.
+Add, remove, or rename tiers freely to match your community's actual
+roles. Restart the server after editing.
+
+`daysOfWeek` and `timeRange` control WHEN a tier can open the door:
+
+- `daysOfWeek`: either the string `"anytime"`, or an array of full day
+  names, e.g. `["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]`
+  (must match exactly: `Sunday`...`Saturday`, capitalized, no abbreviations).
+- `timeRange`: either `"anytime"`, or `"H-H"` in 24h hours, e.g. `"8-20"`
+  (8am-8pm). No wraparound — `"22-6"` does not mean overnight, it's invalid.
+  The end hour is exclusive (`"8-20"` allows up to but not including 20:00).
+
+Both are evaluated against the container's clock (`Date.getDay()`/
+`getHours()`), which follows `TZ` in `.env` — set it to your community's
+IANA zone (e.g. `TZ=Europe/Brussels`) and write `daysOfWeek`/`timeRange` in
+local time; DST is handled automatically. Leaving `TZ` unset defaults to
+UTC. Restart the stack after changing `TZ` for it to take effect.
 
 ## 5. Verify
 

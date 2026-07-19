@@ -17,6 +17,8 @@ services:
     image: door-backend:latest
     container_name: door-backend
     restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
     env_file:
       - .env
     ports:

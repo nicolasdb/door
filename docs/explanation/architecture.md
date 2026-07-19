@@ -107,8 +107,8 @@ Splitting responsibilities:
 - **nginx**, on the host rather than in a container, terminates TLS and is
   the only thing actually exposed to the internet — the app container binds
   to `127.0.0.1` only. This also means nginx can serve other sites on the
-  same VPS without conflict, and rate-limit `/open` without the app needing
-  to know anything about that concern.
+  same VPS without conflict, and apply per-route rate limiting without the
+  app needing to know anything about that concern.
 - **A named volume** (`door-data`) is the one piece of state that must
   outlive a redeploy: the access/error logs. Everything else in the
   container is disposable and gets rebuilt from source on every deploy.

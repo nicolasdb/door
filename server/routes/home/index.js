@@ -6,7 +6,7 @@
 const DEFAULT_AVATAR =
   "https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp";
 
-function registerHomeRoute(app, { service }) {
+function registerHomeRoute(app, { service, spaceInfo = {} }) {
   function todayEntries() {
     const tz = process.env.TZ || "Europe/Brussels";
     const today = new Date().toLocaleDateString("en-GB", { timeZone: tz });
@@ -66,14 +66,22 @@ function registerHomeRoute(app, { service }) {
       )
       .join("\n");
 
+    const logoImg = spaceInfo.logo
+      ? `<img src="${spaceInfo.logo}" class="logo" alt="${spaceInfo.space}" />`
+      : "";
+    const logo = spaceInfo.url
+      ? `<a href="${spaceInfo.url}">${logoImg}</a>`
+      : logoImg;
+
     const html = `
   <html>
     <head>
       <link rel="stylesheet" href="/styles.css">
       <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>${spaceInfo.space || "Door"}</title>
     </head>
     <body>
-      <img src="/commonshub-icon.svg" class="logo" />
+      ${logo}
       ${grid}
       <h2>Door Access Log</h2>
       ${recent || "<p>No door activity recorded yet</p>"}

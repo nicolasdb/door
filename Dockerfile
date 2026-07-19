@@ -13,8 +13,10 @@
 
 FROM node:20-alpine
 
-# curl is used by the HEALTHCHECK below.
-RUN apk add --no-cache curl
+# curl is used by the HEALTHCHECK below. tzdata lets TZ (docker-compose.yml)
+# select a real IANA zone, so access_tiers.json's daysOfWeek/timeRange can be
+# written in local time with correct DST handling instead of fixed UTC.
+RUN apk add --no-cache curl tzdata
 
 # Create the non-root user before populating /app, and chown the (still
 # empty) dirs up front. A post-hoc `chown -R` over a populated

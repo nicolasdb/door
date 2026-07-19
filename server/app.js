@@ -6,7 +6,6 @@ const express = require("express");
 const path = require("path");
 
 const { registerHomeRoute } = require("./routes/home");
-const { registerOpenRoute } = require("./routes/open");
 const { registerCheckRoute } = require("./routes/check");
 const { registerStatusRoute } = require("./routes/status");
 const { registerLogRoute } = require("./routes/log");
@@ -15,7 +14,6 @@ function createApp(dependencies) {
   const app = express();
 
   registerHomeRoute(app, dependencies);
-  registerOpenRoute(app, dependencies);
   registerCheckRoute(app, dependencies);
   registerStatusRoute(app, dependencies);
   registerLogRoute(app, dependencies);

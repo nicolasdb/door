@@ -19,10 +19,9 @@ function createDoorService({ tiers, logDir, openDurationMs }) {
    * Checks access, opens the door if granted, and logs either way.
    *
    * @param {string} memberId - namespaced id ("discord:123", "matrix:@a:b")
-   * @param {string} method - how the request came in ("discord", "matrix",
-   *   "citizenwallet", ...)
+   * @param {string} method - how the request came in ("discord", "matrix", ...)
    * @param {object} [identity] - fallback {displayName} when the member is
-   *   not in the access engine's directory (e.g. citizen wallet users)
+   *   not in the access engine's directory
    * @returns {{granted: boolean, tier?: object, reason?: string, displayName: string}}
    */
   function requestOpen(memberId, method, identity = {}) {
@@ -43,17 +42,7 @@ function createDoorService({ tiers, logDir, openDurationMs }) {
     return { ...result, displayName };
   }
 
-  /**
-   * Open without a tier check, for channels that carry their own
-   * authentication (e.g. citizen wallet balance check). Still logged.
-   */
-  function openDirectly(memberId, method, identity = {}) {
-    const displayName = identity.displayName || memberId;
-    log.access(displayName, method, { memberId });
-    door.open(memberId, method);
-  }
-
-  return { access, log, door, requestOpen, openDirectly };
+  return { access, log, door, requestOpen };
 }
 
 module.exports = { createDoorService };

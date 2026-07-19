@@ -152,8 +152,8 @@ function startDiscordAdapter({ service }) {
   return {
     name: "discord",
     reloadMemberships,
-    /** Post a message in the door channel (used by other channels, e.g.
-     *  citizen wallet opens, to notify the community). */
+    /** Post a message in the door channel (used by other channels to
+     *  notify the community of an open they triggered). */
     async notify(text) {
       const channel = client.channels.cache.get(channelId);
       if (channel) await channel.send(text);
