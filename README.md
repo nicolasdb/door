@@ -45,8 +45,9 @@ Organized following the [Divio documentation system](https://docs.divio.com/docu
 | look up env vars, tiers schema, endpoints, log format | [docs/reference/configuration.md](docs/reference/configuration.md) |
 | understand the design and its reasons | [docs/explanation/architecture.md](docs/explanation/architecture.md) |
 
-Quick start (local dev): `cp .env.example .env`, fill in one adapter, edit
-`server/access_tiers.json`, then `npm install && npm start`
+Quick start (local dev): `cp .env.example .env`, fill in one adapter,
+`cp server/access_tiers.example.json server/access_tiers.json` and put
+your real role ids in it (it's gitignored), then `npm install && npm start`
 (Node ≥ 18; `npm test` runs the access-engine tests). For a real
 deployment, use Docker — see the how-to above.
 

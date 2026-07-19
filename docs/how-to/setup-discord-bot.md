@@ -35,9 +35,10 @@ member types `open` (or `/open`) in a dedicated channel.
 
 ## 4. Configure and start
 
-In `server/access_tiers.json` is per-deployment config, edited directly (not
-via env vars) — it's a structured list, one entry per tier, checked into
-your own fork/deploy but not upstream git. Its `name` field is just an
+`server/access_tiers.json` is per-deployment config, edited directly (not
+via env vars) — it's a structured list, one entry per tier. It is
+gitignored (real role ids never go in git): create it with
+`cp server/access_tiers.example.json server/access_tiers.json`. Its `name` field is just an
 internal label used in logs/`/log` and can be anything; what has to match
 Discord is `sources.discord.roleId`. Put each Discord role's numeric id
 from step 3 into the matching tier's `roleId`, e.g.:

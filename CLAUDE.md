@@ -24,8 +24,9 @@ polls `GET /check` every 3s and fires the relay.
 - `server/routes/<endpoint>/` — one folder per HTTP endpoint, registered by
   `server/app.js` with a shared dependencies object.
 - `server/access_tiers.json` — deployment config (which roles/power levels
-  map to which opening hours). Example values only in git; real ids are
-  per-deployment.
+  map to which opening hours). Gitignored; only
+  `access_tiers.example.json` is in git. Real ids are per-deployment and
+  reach the VPS via rsync (`make vps-sync`), never via git.
 
 ## Conventions
 

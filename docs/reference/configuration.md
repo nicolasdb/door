@@ -24,7 +24,10 @@ server always starts.
 
 ## `server/access_tiers.json`
 
-Array of tier objects:
+Gitignored per-deployment file; create it from
+`server/access_tiers.example.json` (the server falls back to the example,
+with a startup warning, when the real file is missing). Array of tier
+objects:
 
 | Field | Type | Meaning |
 |---|---|---|

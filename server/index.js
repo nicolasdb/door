@@ -13,7 +13,19 @@ const { createSpaceInfo } = require("./core/spaceinfo");
 const { createApp } = require("./app");
 const { startDiscordAdapter } = require("./adapters/discord");
 const { startMatrixAdapter } = require("./adapters/matrix");
-const tiers = require("./access_tiers.json");
+
+// Access tiers are per-deployment config (real role ids stay out of git):
+// copy access_tiers.example.json to access_tiers.json and fill it in. The
+// example is a fallback so a fresh clone still boots.
+let tiers;
+try {
+  tiers = require("./access_tiers.json");
+} catch {
+  console.warn(
+    ">>> access_tiers.json not found; using access_tiers.example.json (no real role ids - copy and edit it)",
+  );
+  tiers = require("./access_tiers.example.json");
+}
 
 // Registered door-controller devices: device_id -> shared secret.
 // See devices.example.json and DoorLock-M5stampC3U for the pairing scheme.
