@@ -1,82 +1,55 @@
 # Open Door
-Open the door of the Commons Hub Brussels via a discord bot.
 
-Join the #door channel on discord.commonshub.brussels to open the door (you have to be a member).
-You can use the `/open` command or just say "open" in that channel.
+Members of a community open the physical door of their shared space by
+saying **"open"** in the community chat. Trust already managed in the chat
+(a Discord role, a Matrix power level) decides who can open, and when.
 
-## How does it work?
-The ESP32 is directly connected to the parlophone. It checks every 3s an API endpoint that returns 200 status code when the door should open.
+## Why
 
-## Installation
+A shared space needs a front door that members can open themselves, without
+handing out keys, without a separate accounts database to administer, and
+with a trace of who opened. Communities already manage trust in their chat
+platform — this project turns that existing trust into door access.
 
-### Set up the ESP32
-
-Rename `credentials.example.py` to `credentials.py` and change the wifi settings (SSID and password).
-
-Install dependencies:
+## How
 
 ```
-pip install esptool==4.8.1
-pip install adafruit-ampy
+ chat (Discord / Matrix)          this server              the door
+ ────────────────────────    ─────────────────────    ─────────────────
+ member says "open"     ──▶  checks their access  ──▶  ESP32 controller
+ admin sets roles /          tier & opening hours      fires the relay
+ power levels           ──▶  writes the log
 ```
 
-Flash the ESP32:
+The server is the policy brain; the muscle is a small ESP32 controller
+(separate repo: [DoorLock-M5stampC3U](https://github.com/nicolasdb/DoorLock-M5stampC3U))
+that polls it and only obeys the backend it was paired with.
 
-```
-python3 esp32/flash.py /dev/tty.usbmodem101
-```
+## What
 
-Replace `/dev/tty.usdmodem101` by the right port for your machine (`ls /dev/tty.*`).
+- Chat adapters for **Discord** (role-based) and **Matrix**
+  (power-level-based) — each optional.
+- Access tiers with opening hours ("members: 8h–20h, trusted: anytime").
+- An append-only access log, and web pages to see status and history.
 
-Then upload the scripts:
+## Documentation
 
-```bash
-$> python esp32/install.py /dev/tty.usbmodem101
-```
+Organized following the [Divio documentation system](https://docs.divio.com/documentation-system/):
 
-and start the ESP32:
+| I want to... | Go to |
+|---|---|
+| set up the Discord bot | [docs/how-to/setup-discord-bot.md](docs/how-to/setup-discord-bot.md) |
+| set up the Matrix bot | [docs/how-to/setup-matrix-bot.md](docs/how-to/setup-matrix-bot.md) |
+| pair a door controller | [docs/how-to/pair-a-device.md](docs/how-to/pair-a-device.md) |
+| deploy with Docker + nginx | [docs/how-to/deploy-with-docker.md](docs/how-to/deploy-with-docker.md) |
+| look up env vars, tiers schema, endpoints, log format | [docs/reference/configuration.md](docs/reference/configuration.md) |
+| understand the design and its reasons | [docs/explanation/architecture.md](docs/explanation/architecture.md) |
 
-```bash
-$> ampy run main.py --port /dev/tty.usbmodem101
-```
-
-### Run the server and discord bot
-
-Rename `.env.example` to `.env` and change the environment variables `DISCORD_BOT_TOKEN` (you can get one in the developer portal of discord), `DISCORD_CHANNEL_ID` and `SECRET`.
-
-Make sure you have `applications.commands` and `bot` in scopes and `Manage messages` and `Send messages` in permissions.
-
-Then run
-
-```bash
-$> npm install
-$> npm start
-```
-
-To open the door:
-
-```bash
-$> curl http://localhost:3000/open?secret=YOURSECRET
-```
-
-Or from the discord channel (make sure the bot has been installed and its role has been added to the permission of the channel), type `open` or use the `/open` command.
-
-To check the log of openings:
-
-```
-http://localhost:3000/log
-```
-
-You can also check the status of each device connected to the server via `/status`
-
-```
-http://localhost:3000/status
-```
-
-## TODO
-
-- [ ] Read the history of the discord channel as the server may sometime restart (e.g. on Vercel) to repopulate the log of the day
-- [ ] Create a Citizen Wallet plugin to allow people with a certain balance of Commons Hub Tokens to open the door.
+Quick start (local dev): `cp .env.example .env`, fill in one adapter,
+`cp server/access_tiers.example.json server/access_tiers.json` and put
+your real role ids in it (it's gitignored), then `npm install && npm start`
+(Node ≥ 18; `npm test` runs the access-engine tests). For a real
+deployment, use Docker — see the how-to above.
 
 ## Contributors
 

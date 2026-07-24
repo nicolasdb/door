@@ -1,0 +1,22 @@
+[
+  {
+    "name": "member",
+    "description": "Members can open the door between 8h and 20h",
+    "daysOfWeek": "anytime",
+    "timeRange": "8-20",
+    "sources": {
+      "discord": { "roleId": "REPLACE_WITH_DISCORD_ROLE_ID" },
+      "matrix": { "minPowerLevel": 10 }
+    }
+  },
+  {
+    "name": "trusted",
+    "description": "Trusted members can open the door anytime",
+    "daysOfWeek": "anytime",
+    "timeRange": "anytime",
+    "sources": {
+      "discord": { "roleId": "REPLACE_WITH_DISCORD_ROLE_ID" },
+      "matrix": { "minPowerLevel": 50 }
+    }
+  }
+]

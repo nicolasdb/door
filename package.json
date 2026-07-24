@@ -3,15 +3,17 @@
   "version": "1.0.0",
   "main": "server/index.js",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node --test server/test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "dependencies": {
-    "@citizenwallet/sdk": "^2.0.44",
     "@discordjs/rest": "^2.4.0",
     "discord-api-types": "^0.37.105",
     "discord.js": "^14.16.3",
     "dotenv": "^16.4.5",
-    "ethers": "^6.13.4",
     "express": "^4.18.2"
   }
 }
