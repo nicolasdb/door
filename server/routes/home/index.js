@@ -79,6 +79,7 @@ function registerHomeRoute(app, { service, spaceInfo = {} }) {
       <link rel="stylesheet" href="/styles.css">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>${spaceInfo.space || "Door"}</title>
+      <link rel="icon" href="/favicon.ico">
     </head>
     <body>
       ${logo}

@@ -54,5 +54,18 @@ deployment, use Docker — see the how-to above.
 ## Contributors
 
 - Nicolas ([@nicolasdb](https://github.com/nicolasdb))
-- Xavier ([@xdamman](https://github.com/xdamman))
-- Kevin ([@kevtechi](https://github.com/kevtechi))
+
+## Acknowledgments
+
+This project started as a fork of
+[CommonsHub/door](https://github.com/CommonsHub/door), originally built by
+Xavier Damman ([@xdamman](https://github.com/xdamman)) — the Discord-bot
+door-opener concept and the initial server are his. Kevin
+([@kevtechi](https://github.com/kevtechi)) contributed a Citizen Wallet
+integration on top of it.
+
+The codebase has since been substantially rewritten (chat-agnostic core,
+Matrix support, tiered access schedules, structured logging, Docker
+deployment) and the Citizen Wallet integration removed, so it no longer
+shares code with the original — credited here for the idea and the
+bootstrap, not as an ongoing contributor list.
