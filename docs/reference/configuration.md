@@ -36,11 +36,20 @@ objects:
 | `daysOfWeek` | `"anytime"` or `["Monday", ...]` | Days the tier may open |
 | `timeRange` | `"anytime"` or `"8-20"` | Hours (start inclusive, end exclusive, local `TZ`) |
 | `sources.discord.roleId` | string | Discord role granting this tier |
-| `sources.matrix.minPowerLevel` | number | Minimum room power level granting this tier |
+| `sources.matrix.minPowerLevel` | number | Minimum room power level granting this tier. Also doubles as the tier's priority rank (see below) — set it even for Discord-only tiers if you want to control ranking |
 | `sources.matrix.maxPowerLevel` | number (optional) | Upper bound, to make levels exclusive bands |
 
-A member holding several tiers is granted if **any** of them allows the
-current moment. Memberships reload hourly.
+A member holding several tiers is granted by whichever currently-open tier
+has the **highest `sources.matrix.minPowerLevel`** (ties/missing values
+rank as `0`). This matters for the bot reply's `description` text: a
+member holding both a time-limited tier and an anytime admin tier during
+the time-limited tier's open window sees the admin tier's description, not
+the time-limited one's.
+
+Memberships reload hourly as a fallback, but Discord role changes and
+Matrix power-level changes also trigger an immediate reload (see
+"Keeping memberships fresh" below) — `/reload` on Discord or the `reload`
+command in the Matrix room force one on demand.
 
 ## HTTP endpoints
 

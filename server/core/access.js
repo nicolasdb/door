@@ -30,6 +30,16 @@ function parseTimeRange(timeRange) {
   return [start, end];
 }
 
+/**
+ * Tiers have no explicit priority field; reuse each tier's Matrix
+ * minPowerLevel as its rank (higher = checked first) so members holding
+ * multiple tiers get the most privileged one currently open, instead of
+ * whichever tier happens to come first in the adapter's role listing.
+ */
+function tierPriority(tier) {
+  return tier.sources?.matrix?.minPowerLevel ?? 0;
+}
+
 class AccessControl {
   constructor(tiers) {
     this.tiers = tiers.map((tier) => ({
@@ -63,6 +73,19 @@ class AccessControl {
     );
   }
 
+  /**
+   * Upsert (or, with an empty tierNames, remove) a single member without
+   * touching anyone else — for adapters that learn about a role change via
+   * a targeted event and don't need/want a full membership refetch.
+   */
+  setMember(memberId, info) {
+    if (!info.tierNames || info.tierNames.length === 0) {
+      this.members.delete(memberId);
+      return;
+    }
+    this.members.set(memberId, info);
+  }
+
   getMember(memberId) {
     return this.members.get(memberId) || null;
   }
@@ -76,7 +99,8 @@ class AccessControl {
     if (!member) return [];
     return member.tierNames
       .map((name) => this.getTier(name))
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort((a, b) => tierPriority(b) - tierPriority(a));
   }
 
   /** Whether a tier can open the door at the given moment. */

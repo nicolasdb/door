@@ -82,5 +82,26 @@ UTC. Restart the stack after changing `TZ` for it to take effect.
 - Type `open` with an account holding no configured role: the bot explains
   the denial, and `/log` records the reason.
 
-Note: role changes are picked up at the hourly membership reload — a newly
-granted role can take up to an hour to work (or restart the server).
+## 6. Keeping memberships fresh
+
+Role changes take effect within seconds: the bot listens for Discord's
+role-update event and updates that member's tiers directly from the event
+data (no extra API call). The hourly reload (`RELOAD_INTERVAL_MS`) is only
+a fallback in case an event is missed. Anyone with **Manage Server**
+permission can also force a full reload with `/reload`. The server log
+prints one line per role-change event it picks up (`[discord] roles
+changed for <userId>, tiers now: ...`).
+
+An earlier version of this reacted to role changes by re-fetching the
+*entire* guild membership on every single event. That's a "Request Guild
+Members" gateway call (opcode 8), which Discord rate-limits per
+connection; a burst of role edits made it fail with `Request with opcode 8
+was rate limited`, silently leaving stale tier data until the next hourly
+poll or a manual `/reload`. Fixed by updating only the member named in the
+event instead of the whole guild.
+
+If a member holds multiple roles that map to different tiers, the reply
+they get uses the tier with the highest `sources.matrix.minPowerLevel`
+among the tiers currently open — set that field even on Discord-only tiers
+if you have more than one and care about which description wins (see
+[configuration reference](../reference/configuration.md)).

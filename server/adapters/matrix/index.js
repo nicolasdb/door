@@ -111,6 +111,31 @@ function startMatrixAdapter({ service }) {
     }
   }
 
+  function adminPowerLevel() {
+    return Math.max(
+      0,
+      ...service.access.tiers.map((t) => t.sources?.matrix?.minPowerLevel ?? 0),
+    );
+  }
+
+  async function handleReloadRequest(userId) {
+    try {
+      const powerLevels = await api(
+        "GET",
+        `/rooms/${encodeURIComponent(roomId)}/state/m.room.power_levels`,
+      );
+      const level = powerLevels.users?.[userId] ?? powerLevels.users_default ?? 0;
+      if (level < adminPowerLevel()) {
+        await sendMessage(`${userId}: you need admin power level to do that.`);
+        return;
+      }
+      await reloadMemberships();
+      await sendMessage("Membership power levels reloaded.");
+    } catch (error) {
+      console.error(">>> [matrix] Error handling reload:", error.message);
+    }
+  }
+
   async function handleOpenRequest(userId) {
     const result = service.requestOpen(memberId(userId), "matrix");
     if (result.granted) {
@@ -151,14 +176,27 @@ function startMatrixAdapter({ service }) {
         const room = data.rooms?.join?.[roomId];
         const events = room?.timeline?.events || [];
         for (const event of events) {
-          if (event.type !== "m.room.message") continue;
           if (event.sender === ownUserId) continue;
+
+          // Power levels changed out-of-band (admin edit, automation
+          // restoring membership) — refresh immediately instead of waiting
+          // up to RELOAD_INTERVAL_MS for the next scheduled poll.
+          if (event.type === "m.room.power_levels") {
+            reloadMemberships();
+            continue;
+          }
+
+          if (event.type !== "m.room.message") continue;
           const body = event.content?.body;
           if (typeof body !== "string") continue;
-          if (body.toLowerCase().trim() !== "open") continue;
-          await handleOpenRequest(event.sender).catch((error) =>
-            console.error(">>> [matrix] Error handling open:", error.message),
-          );
+          const command = body.toLowerCase().trim();
+          if (command === "open") {
+            await handleOpenRequest(event.sender).catch((error) =>
+              console.error(">>> [matrix] Error handling open:", error.message),
+            );
+          } else if (command === "reload") {
+            await handleReloadRequest(event.sender);
+          }
         }
       } catch (error) {
         console.error(">>> [matrix] Sync error:", error.message);

@@ -14,6 +14,7 @@
 const {
   Client,
   GatewayIntentBits,
+  PermissionFlagsBits,
   REST,
   Routes,
   SlashCommandBuilder,
@@ -44,6 +45,26 @@ function startDiscordAdapter({ service }) {
     ],
   });
 
+  function roleToTierMap() {
+    const roleToTier = {};
+    for (const tier of service.access.tiers) {
+      const roleId = tier.sources?.discord?.roleId;
+      if (roleId) roleToTier[roleId] = tier.name;
+    }
+    return roleToTier;
+  }
+
+  function memberInfo(member, roleToTier) {
+    return {
+      displayName:
+        member.displayName || member.user.globalName || member.user.username,
+      avatar: member.displayAvatarURL?.() || null,
+      tierNames: member.roles.cache
+        .map((role) => roleToTier[role.id])
+        .filter(Boolean),
+    };
+  }
+
   async function reloadMemberships() {
     if (!guildId) {
       console.warn(
@@ -54,25 +75,14 @@ function startDiscordAdapter({ service }) {
     try {
       const guild = await client.guilds.fetch(guildId);
       const members = await guild.members.fetch();
-      const roleToTier = {};
-      for (const tier of service.access.tiers) {
-        const roleId = tier.sources?.discord?.roleId;
-        if (roleId) roleToTier[roleId] = tier.name;
-      }
+      const roleToTier = roleToTierMap();
 
       const memberships = new Map();
       for (const [, member] of members) {
         if (member.user.bot) continue;
-        const tierNames = member.roles.cache
-          .map((role) => roleToTier[role.id])
-          .filter(Boolean);
-        if (tierNames.length === 0) continue;
-        memberships.set(memberId(member.user.id), {
-          displayName:
-            member.displayName || member.user.globalName || member.user.username,
-          avatar: member.displayAvatarURL?.() || null,
-          tierNames,
-        });
+        const info = memberInfo(member, roleToTier);
+        if (info.tierNames.length === 0) continue;
+        memberships.set(memberId(member.user.id), info);
       }
       service.access.setMemberships("discord", memberships);
     } catch (error) {
@@ -107,7 +117,23 @@ function startDiscordAdapter({ service }) {
   });
 
   client.on("interactionCreate", async (interaction) => {
-    if (!interaction.isCommand() || interaction.commandName !== "open") return;
+    if (!interaction.isCommand()) return;
+
+    if (interaction.commandName === "reload") {
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+        return interaction.reply({
+          content: "You need Manage Server permission to do that.",
+          ephemeral: true,
+        });
+      }
+      await reloadMemberships();
+      return interaction.reply({
+        content: "Membership roles reloaded.",
+        ephemeral: true,
+      });
+    }
+
+    if (interaction.commandName !== "open") return;
     if (channelId && interaction.channelId !== channelId) {
       return interaction.reply({
         content: "This bot can only be used in a specific channel!",
@@ -128,6 +154,28 @@ function startDiscordAdapter({ service }) {
     }
   });
 
+  // Roles change out-of-band (cron demotions, payment automations granting
+  // membership back, manual admin edits) — refresh immediately instead of
+  // waiting up to RELOAD_INTERVAL_MS for the next scheduled poll.
+  // Update just the changed member from the event payload — no gateway
+  // call needed. A prior version called reloadMemberships() (a full
+  // guild.members.fetch(), which sends a "Request Guild Members" gateway
+  // opcode) here; back-to-back role edits hit Discord's rate limit on that
+  // opcode, the fetch threw, and the failure was only console.error'd, so
+  // the door kept using stale tier data until the next hourly poll or a
+  // manual /reload. See docs/explanation for the incident.
+  client.on("guildMemberUpdate", (oldMember, newMember) => {
+    if (newMember.user.bot) return;
+    if (!oldMember.partial && oldMember.roles.cache.equals(newMember.roles.cache)) {
+      return;
+    }
+    const info = memberInfo(newMember, roleToTierMap());
+    console.log(
+      `>>> [discord] roles changed for ${newMember.id}, tiers now: ${info.tierNames.join(", ") || "(none)"}`,
+    );
+    service.access.setMember(memberId(newMember.id), info);
+  });
+
   client.once("ready", async () => {
     console.log(`>>> [discord] ${client.user.tag} is online`);
     try {
@@ -137,6 +185,11 @@ function startDiscordAdapter({ service }) {
           new SlashCommandBuilder()
             .setName("open")
             .setDescription("Opens the door")
+            .toJSON(),
+          new SlashCommandBuilder()
+            .setName("reload")
+            .setDescription("Reload door access roles from Discord now")
+            .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
             .toJSON(),
         ],
       });

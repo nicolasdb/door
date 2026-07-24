@@ -141,6 +141,11 @@ vps-deploy: vps-sync
 one, edit it directly over ssh (`pair-a-device.md` step 2) rather than
 keeping a synced copy locally with real secrets in it.
 
+This repo's actual Makefile also has `vps-logs` and `vps-status`, plus a
+`help` target (also the default goal — bare `make` prints it) that lists
+every target with its `##` comment; add one when you add a target and it
+shows up automatically.
+
 > **Don't run two builds at once against the same VPS.** A small VPS
 > (e.g. 2 vCPU / 2GB) has little headroom; two concurrent `docker compose
 > up --build` runs (your terminal plus a background one) will thrash on

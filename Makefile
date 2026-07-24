@@ -6,12 +6,19 @@ VPS_DIR  := ~/door
 DISTROBOX := dropbox-container
 RSYNC     := distrobox-enter $(DISTROBOX) -- rsync
 
-.PHONY: vps-sync vps-deploy vps-logs vps-status
+.PHONY: help vps-sync vps-deploy vps-logs vps-status
+
+.DEFAULT_GOAL := help
+
+help: ## List available commands
+	@grep -hE '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*##"}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 # Push source to the VPS. Excludes docs, git, local venv/build cruft.
 # .env DOES sync — make sure your local .env (if any) is the one you want
 # live on the VPS before running this, or keep it VPS-only and gitignored.
-vps-sync:
+vps-sync: ## Rsync source to the VPS (no rebuild/restart)
+
 	$(RSYNC) -avz --delete \
 		--exclude='.git/' \
 		--exclude='docs/' \
@@ -24,15 +31,15 @@ vps-sync:
 
 # Sync then rebuild + restart the stack on the VPS. Git metadata is read
 # locally (no .git synced to the VPS) and passed in as remote env vars.
-vps-deploy: vps-sync
+vps-deploy: vps-sync ## Sync then rebuild + restart the stack on the VPS
 	ssh $(VPS_HOST) '\
 		GIT_COMMIT="$(shell git rev-parse --short HEAD)" \
 		GIT_COMMIT_MESSAGE="$(shell git log -1 --pretty=%s)" \
 		GIT_COMMIT_DATE="$(shell git log -1 --pretty=%cI)" \
 		sh -c "cd $(VPS_DIR) && docker compose up -d --build"'
 
-vps-logs:
+vps-logs: ## Follow the VPS stack's logs
 	ssh $(VPS_HOST) 'cd $(VPS_DIR) && docker compose logs -f'
 
-vps-status:
+vps-status: ## Show the VPS stack's container status
 	ssh $(VPS_HOST) 'cd $(VPS_DIR) && docker compose ps'

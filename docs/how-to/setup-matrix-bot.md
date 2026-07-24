@@ -62,6 +62,16 @@ ladder differs. Restart the server.
 - Say `open` as a power-level-0 account: the bot explains the denial.
 
 Notes:
-- Power-level changes are picked up at the hourly reload (or restart).
+- Power-level changes normally take effect within seconds: the bot's sync
+  loop watches for `m.room.power_levels` state events and reloads
+  memberships as soon as one arrives. The hourly reload is only a
+  fallback. Anyone at or above the highest configured
+  `sources.matrix.minPowerLevel` (room admin, in the default config) can
+  also say `reload` in the room to force one on demand.
+- Since power levels are a single number, "which tier wins" is
+  unambiguous here (highest `minPowerLevel` a member's level satisfies) —
+  unlike Discord, where a member can hold multiple *separate* roles
+  mapping to different tiers; see [configuration
+  reference](../reference/configuration.md) for how that's resolved.
 - Old messages are ignored on startup — a restart won't replay yesterday's
   `open`.
