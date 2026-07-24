@@ -70,6 +70,7 @@ function registerLogRoute(app, { service, spaceInfo = {} }) {
       <link rel="stylesheet" href="/styles.css">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>${spaceInfo.space || "Door"} log</title>
+      <link rel="icon" href="/favicon.ico">
       <style>
         table { margin: 1em auto; border-collapse: collapse; text-align: left; }
         td { padding: 0.4em 0.8em; border-bottom: 1px solid #ddd; }
